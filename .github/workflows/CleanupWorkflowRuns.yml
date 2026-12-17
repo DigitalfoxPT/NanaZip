@@ -1,0 +1,58 @@
+name: Clean up workflow history
+
+on:
+  schedule:
+    - cron: '37 3 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/CleanupWorkflowRuns.yml']
+
+permissions:
+  actions: write
+
+concurrency:
+  group: cleanup-workflow-history
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    if: github.repository == 'DigitalfoxPT/NanaZip' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Delete completed runs older than 72 hours
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          endpoint="repos/$GITHUB_REPOSITORY/actions/runs"
+          cutoff=$(date -u -d '72 hours ago' +%FT%TZ)
+          echo "Keeping runs updated on or after $cutoff"
+          # Finish pagination before deleting anything, so page boundaries cannot shift.
+          gh api --paginate "$endpoint?per_page=100" |
+            jq -r --arg cutoff "$cutoff" '
+              .workflow_runs[] | select(.status == "completed" and
+              .updated_at != null and .updated_at < $cutoff) | .id
+            ' | sort -u > "$RUNNER_TEMP/candidates"
+          deleted=0
+          failed=0
+          while read -r id; do
+            # A user may have re-run an older build since the list was taken.
+            run=$(gh api "$endpoint/$id")
+            if jq -e --arg cutoff "$cutoff" '
+              .status == "completed" and .updated_at != null and .updated_at < $cutoff
+            ' <<< "$run" >/dev/null; then
+              if gh api --method DELETE "$endpoint/$id" --silent; then
+                echo "Deleted run $id"
+                deleted=$((deleted + 1))
+              else
+                echo "::warning::Could not delete run $id"
+                failed=$((failed + 1))
+              fi
+              sleep 1
+            fi
+          done < "$RUNNER_TEMP/candidates"
+          echo "Deleted $deleted runs. Failed deletions: $failed." | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$failed" -eq 0
