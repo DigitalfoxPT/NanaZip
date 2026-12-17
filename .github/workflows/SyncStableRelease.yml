@@ -10,6 +10,7 @@ on:
       - '.github/workflows/SyncStableRelease.yml'
       - '.github/scripts/sync_stable.py'
       - '.github/scripts/test_sync_stable.py'
+      - 'Updater/*.ps1'
 
 permissions:
   contents: write
@@ -19,6 +20,28 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate:
+    if: github.event_name != 'schedule'
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+    - uses: actions/checkout@v6
+      with:
+        sparse-checkout: Updater
+        persist-credentials: false
+    - name: Check signing key and updater syntax
+      shell: powershell
+      env:
+        NANAZIP_SIGNING_PFX: ${{ secrets.NANAZIP_SIGNING_PFX }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $Certificate = & ./Updater/Read-SigningKey.ps1
+        $Certificate.Dispose()
+        Get-ChildItem Updater/*.ps1 | ForEach-Object {
+          [void][scriptblock]::Create((Get-Content $_.FullName -Raw))
+        }
+
   check:
     runs-on: ubuntu-latest
     outputs:
@@ -43,6 +66,8 @@ jobs:
       run: python3 automation/.github/scripts/sync_stable.py source
 
   build:
+    permissions:
+      contents: read
     needs: check
     if: needs.check.outputs.build == 'true'
     runs-on: windows-latest
@@ -63,7 +88,7 @@ jobs:
       run: dotnet nuget locals all --clear
     - name: Build
       run: MSBuild -binaryLogger:Output\BuildAllTargets.binlog -m BuildAllTargets.proj
-    - name: Create signed installer
+    - name: Select stable bundle
       timeout-minutes: 10
       shell: powershell
       run: |
@@ -86,33 +111,62 @@ jobs:
         $Bundle = $Bundles[0]
         Write-Host "Selected release bundle: $($Bundle.FullName)"
 
-        $InstallerPath = Join-Path $PWD 'Output\NanaZipInstaller'
-        New-Item -ItemType Directory -Path $InstallerPath -Force | Out-Null
+        New-Item -ItemType Directory -Path Output/Unsigned | Out-Null
+        Copy-Item -LiteralPath $Bundle.FullName -Destination Output/Unsigned/NanaZip.msixbundle
+    - uses: actions/upload-artifact@v7
+      with:
+        name: UnsignedBundle
+        path: Output/Unsigned/NanaZip.msixbundle
+        if-no-files-found: error
+        retention-days: 1
+    - name: Upload build log after failure
+      if: failure()
+      uses: actions/upload-artifact@v7
+      with:
+        retention-days: 7
+        name: NanaZip_Stable_BuildLog
+        path: Output/BuildAllTargets.binlog
+        if-no-files-found: ignore
 
-        $Certificate = New-SelfSignedCertificate `
-          -Type Custom `
-          -KeyUsage DigitalSignature `
-          -CertStoreLocation 'Cert:\CurrentUser\My' `
-          -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}') `
-          -Subject 'CN=Bruno Faria' `
-          -FriendlyName 'NanaZip Package Signing - Bruno Faria' `
-          -KeyExportPolicy Exportable `
-          -HashAlgorithm SHA256 `
-          -NotAfter (Get-Date).AddYears(5)
-
-        $PasswordText = [Guid]::NewGuid().ToString('N') + [Guid]::NewGuid().ToString('N')
-        $Password = ConvertTo-SecureString -String $PasswordText -Force -AsPlainText
-        $PfxPath = Join-Path $env:RUNNER_TEMP 'NanaZip.pfx'
+  publish:
+    needs: [check, build]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      RELEASE_VERSION: ${{ needs.check.outputs.version }}
+    steps:
+    - uses: actions/checkout@v6
+      with:
+        persist-credentials: false
+        sparse-checkout: Updater
+    - uses: actions/checkout@v6
+      with:
+        ref: ${{ needs.check.outputs.sha }}
+        path: source
+        sparse-checkout: Installer
+        persist-credentials: false
+    - uses: actions/download-artifact@v8
+      with:
+        name: UnsignedBundle
+        path: unsigned
+    - name: Sign on a clean runner
+      shell: powershell
+      env:
+        NANAZIP_SIGNING_PFX: ${{ secrets.NANAZIP_SIGNING_PFX }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $Version = $env:RELEASE_VERSION
+        $InstallerPath = New-Item -ItemType Directory -Path Output/NanaZipInstaller -Force
+        $Certificate = & ./Updater/Read-SigningKey.ps1
+        $env:NANAZIP_SIGNING_PFX = $null
+        $store = [Security.Cryptography.X509Certificates.X509Store]::new('My','CurrentUser')
+        $store.Open('ReadWrite')
+        try { $store.Add($Certificate) } finally { $store.Close() }
         $CerPath = Join-Path $InstallerPath 'NanaZip.cer'
-        Export-PfxCertificate -Cert $Certificate -FilePath $PfxPath -Password $Password | Out-Null
         Export-Certificate -Cert $Certificate -FilePath $CerPath | Out-Null
-        Import-Certificate `
-          -FilePath $CerPath `
-          -CertStoreLocation 'Cert:\CurrentUser\TrustedPeople' | Out-Null
-
+        Import-Certificate -FilePath $CerPath -CertStoreLocation 'Cert:\CurrentUser\TrustedPeople' | Out-Null
         $SignedBundle = Join-Path $InstallerPath "NanaZip_$Version.msixbundle"
-        Copy-Item -LiteralPath $Bundle.FullName -Destination $SignedBundle
-
+        Copy-Item unsigned/NanaZip.msixbundle $SignedBundle
         $SignTool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter 'signtool.exe' |
           Where-Object { $_.FullName -match '\\x64\\signtool\.exe$' } |
           Sort-Object FullName -Descending |
@@ -122,7 +176,7 @@ jobs:
         }
 
         $SignToolPath = $SignTool.FullName
-        & $SignToolPath sign /fd SHA256 /f $PfxPath /p $PasswordText $SignedBundle
+        & $SignToolPath sign /fd SHA256 /sha1 $Certificate.Thumbprint $SignedBundle
         if ($LASTEXITCODE -ne 0) {
           throw "SignTool failed with exit code $LASTEXITCODE."
         }
@@ -130,13 +184,16 @@ jobs:
           throw 'SignTool produced an empty MSIX bundle.'
         }
 
-        Copy-Item -LiteralPath 'Installer\Install-NanaZip.ps1' -Destination $InstallerPath
-        Copy-Item -LiteralPath 'Installer\Install.cmd' -Destination $InstallerPath
-        Copy-Item -LiteralPath 'Installer\Uninstall-NanaZip.ps1' -Destination $InstallerPath
-        Copy-Item -LiteralPath 'Installer\Uninstall.cmd' -Destination $InstallerPath
-        Copy-Item -LiteralPath 'Installer\README.txt' -Destination $InstallerPath
+        Copy-Item -LiteralPath 'source\Installer\Install-NanaZip.ps1' -Destination $InstallerPath
+        Copy-Item -LiteralPath 'source\Installer\Install.cmd' -Destination $InstallerPath
+        Copy-Item -LiteralPath 'source\Installer\Uninstall-NanaZip.ps1' -Destination $InstallerPath
+        Copy-Item -LiteralPath 'source\Installer\Uninstall.cmd' -Destination $InstallerPath
+        Copy-Item -LiteralPath 'source\Installer\README.txt' -Destination $InstallerPath
 
-        Remove-Item -LiteralPath $PfxPath -Force
+        & $SignToolPath verify /pa $SignedBundle
+        if ($LASTEXITCODE) { throw 'MSIX verification failed.' }
+        Copy-Item Updater/Update-NanaZip.ps1,Updater/Enable-NanaZipUpdates.ps1 -Destination $InstallerPath
+        Add-Content "$InstallerPath/README.txt" -Value "`r`nAtualizacoes automaticas: https://github.com/DigitalfoxPT/NanaZip/tree/main/Updater"
         Remove-Item -LiteralPath "Cert:\CurrentUser\My\$($Certificate.Thumbprint)" -Force
         Remove-Item -LiteralPath "Cert:\CurrentUser\TrustedPeople\$($Certificate.Thumbprint)" -Force
     - name: Upload signed installer
@@ -158,7 +215,7 @@ jobs:
         Compress-Archive -Path 'Output/NanaZipInstaller/*' -DestinationPath $Archive
         $Hash = (Get-FileHash $Archive -Algorithm SHA256).Hash.ToLowerInvariant()
         "$Hash  $([IO.Path]::GetFileName($Archive))" | Set-Content Output/SHA256SUMS.txt -Encoding ascii
-        $Notes = "Installer/ReleaseNotes-$Version.md"
+        $Notes = "source/Installer/ReleaseNotes-$Version.md"
         $Existing = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$Tag" 2>$null
         if ($LASTEXITCODE -eq 0) {
           $Release = $Existing | ConvertFrom-Json
@@ -173,11 +230,3 @@ jobs:
         if ($LASTEXITCODE -ne 0) { throw 'Cannot upload release assets; draft remains unpublished.' }
         gh release edit $Tag --repo $env:GITHUB_REPOSITORY --draft=false --prerelease=false --latest
         if ($LASTEXITCODE -ne 0) { throw 'Cannot publish stable release.' }
-    - name: Upload build log after failure
-      if: failure()
-      uses: actions/upload-artifact@v7
-      with:
-        retention-days: 7
-        name: NanaZip_Stable_BuildLog
-        path: Output/BuildAllTargets.binlog
-        if-no-files-found: ignore
