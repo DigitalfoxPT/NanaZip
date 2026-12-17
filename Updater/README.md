@@ -55,3 +55,9 @@ O pacote deve manter `BrunoFaria.NanaZip` e `CN=Bruno Faria`. O atualizador comp
 - SHA-256 do certificado público persistente em formato DER: `1C96645DA6F7C6243BDCE57B9FFFD52DC100FFC873924C01B3A1071DFE781FB2`.
 - Impressão digital usada pelo SignTool: `E81595A4ACF999A59484C9EC485593386DB049C7`. Renovar antes de **17 de dezembro de 2031**. O GitHub não permite reler o valor de um segredo.
 - Para rodar a chave, gerar um certificado de assinatura de código com o mesmo editor, distribuir e verificar o novo certificado público por um canal de confiança e instalá-lo em `LocalMachine\TrustedPeople`. Atualizar a impressão digital em [Read-SigningKey.ps1](Read-SigningKey.ps1), o SHA-256 em [Update-NanaZip.ps1](Update-NanaZip.ps1) e esta documentação. Atualizar as cópias locais da tarefa e o segredo antes da próxima publicação. Validar com *Run workflow*. Nunca desativar a verificação de assinatura para contornar um erro.
+
+## Histórico do GitHub Actions
+
+O [workflow de limpeza](../.github/workflows/CleanupWorkflowRuns.yml) corre todos os dias às 03h37 UTC. Pode também ser iniciado manualmente em [Actions](https://github.com/DigitalfoxPT/NanaZip/actions/workflows/CleanupWorkflowRuns.yml) no ramo `main`.
+
+A limpeza abrange todos os workflows e ramos deste fork. Apaga as execuções concluídas cuja última atualização ocorreu há mais de 72 horas, incluindo os respetivos registos e artefactos. As execuções que ultrapassarem esse prazo entre verificações ficam até à limpeza seguinte. Guardar os dados de diagnóstico necessários antes desse prazo. As releases, os ficheiros publicados nas releases, as tags, os commits e os ficheiros dos workflows são preservados.
