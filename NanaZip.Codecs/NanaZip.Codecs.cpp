@@ -174,6 +174,156 @@ namespace
             false,
             NanaZip::Codecs::Archive::CreateLittlefs
         },
+        {
+            "exFAT",
+            "exfat img",
+            nullptr,
+            SevenZipHandlerFlagCreationTime |
+            SevenZipHandlerFlagAccessTime |
+            SevenZipHandlerFlagModifiedTime,
+            0,
+            reinterpret_cast<const std::uint8_t*>("EXFAT   "),
+            3,
+            8,
+            false,
+            NanaZip::Codecs::Archive::CreateExFat
+        },
+        {
+            "ZFS",
+            "zfs img",
+            nullptr,
+            SevenZipHandlerFlagBackwardOpen |
+            SevenZipHandlerFlagSymbolicLinks |
+            SevenZipHandlerFlagCreationTime |
+            SevenZipHandlerFlagAccessTime |
+            SevenZipHandlerFlagModifiedTime,
+            0,
+            nullptr,
+            0,
+            0,
+            false,
+            NanaZip::Codecs::Archive::CreateZfs
+        },
+        {
+            "Windows Storage Spaces",
+            "img",
+            nullptr,
+            0,
+            0,
+            reinterpret_cast<const std::uint8_t*>("SPACEDB "),
+            0,
+            8,
+            false,
+            NanaZip::Codecs::Archive::CreateStorageSpaces
+        },
+        {
+            "Windows Overlay Filter",
+            "wof wofcompresseddata",
+            nullptr,
+            SevenZipHandlerFlagPureStartOpen,
+            0,
+            nullptr,
+            0,
+            0,
+            false,
+            NanaZip::Codecs::Archive::CreateWof
+        },
+        {
+            "New Executable (NE)",
+            "ne exe dll drv fon cpl scr",
+            nullptr,
+            0,
+            0,
+            reinterpret_cast<const std::uint8_t*>("MZ"),
+            0,
+            2,
+            false,
+            NanaZip::Codecs::Archive::CreateNe
+        },
+        {
+            "Linear Executable (LE)",
+            "le vxd 386 exe dll w3 w4",
+            nullptr,
+            0,
+            0,
+            reinterpret_cast<const std::uint8_t*>("MZ"),
+            0,
+            2,
+            false,
+            NanaZip::Codecs::Archive::CreateLe
+        },
+        {
+            "Package Resource Index (PRI)",
+            "pri",
+            nullptr,
+            SevenZipHandlerFlagMultiSignature,
+            0,
+            reinterpret_cast<const std::uint8_t*>(
+                "\010mrm_pri0"
+                "\010mrm_pri1"
+                "\010mrm_prif"
+                "\010mrm_pri2"
+                "\010mrm_pri3"
+                "\010mrm_vnxt"
+                "\010mrm_test"),
+            0,
+            63,
+            false,
+            NanaZip::Codecs::Archive::CreatePri
+        },
+        {
+            "SafeTensors",
+            "safetensors",
+            nullptr,
+            SevenZipHandlerFlagPureStartOpen,
+            0,
+            reinterpret_cast<const std::uint8_t*>("\0\0\0\0{"),
+            4,
+            5,
+            false,
+            NanaZip::Codecs::Archive::CreateSafeTensors
+        },
+        {
+            "GGUF",
+            "gguf",
+            nullptr,
+            0,
+            0,
+            reinterpret_cast<const std::uint8_t*>("GGUF"),
+            0,
+            4,
+            false,
+            NanaZip::Codecs::Archive::CreateGguf
+        },
+        {
+            "Windows Side-by-Side (SxS)",
+            "sxs manifest dcm dcn dcd dcs",
+            nullptr,
+            SevenZipHandlerFlagMultiSignature |
+            SevenZipHandlerFlagModifiedTime,
+            0,
+            reinterpret_cast<const std::uint8_t*>(
+                "\004DCM\001"
+                "\004DCN\001"
+                "\004DCD\001"
+                "\004DCS\001"),
+            0,
+            20,
+            false,
+            NanaZip::Codecs::Archive::CreateSxS
+        },
+        {
+            "Windows Registry Hive",
+            "hiv hve hive dat",
+            nullptr,
+            SevenZipHandlerFlagModifiedTime,
+            0,
+            reinterpret_cast<const std::uint8_t*>("regf"),
+            0,
+            4,
+            false,
+            NanaZip::Codecs::Archive::CreateRegistryHive
+        },
     };
 
     const std::size_t g_ArchiversCount =

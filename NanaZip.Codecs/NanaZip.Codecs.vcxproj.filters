@@ -185,6 +185,11 @@
     <ClCompile Include="NanaZip.Codecs.Archive.Zealfs.cpp" />
     <ClCompile Include="NanaZip.Codecs.Archive.WebAssembly.cpp" />
     <ClCompile Include="NanaZip.Codecs.Archive.Littlefs.cpp" />
+    <ClCompile Include="NanaZip.Codecs.Archive.ExFat.cpp" />
+    <ClCompile Include="NanaZip.Codecs.Archive.Zfs.cpp" />
+    <ClCompile Include="NanaZip.Codecs.Archive.StorageSpaces.cpp" />
+    <ClCompile Include="NanaZip.Codecs.Archive.Wof.cpp" />
+    <ClCompile Include="NanaZip.Codecs.Archive.Ne.cpp" />
     <ClCompile Include="Zstandard\compress\zstd_preSplit.c">
       <Filter>Zstandard\compress</Filter>
     </ClCompile>
@@ -224,12 +229,13 @@
     <ClCompile Include="Mile.Helpers.Portable.Base.Unstaged.cpp">
       <Filter>Mile.Portable.Helpers.Unstaged</Filter>
     </ClCompile>
-    <ClCompile Include="LittleFS\lfs.c">
-      <Filter>LittleFS</Filter>
-    </ClCompile>
-    <ClCompile Include="LittleFS\lfs_util.c">
-      <Filter>LittleFS</Filter>
-    </ClCompile>
+    <ClCompile Include="NanaZip.Codecs.Utilities.cpp" />
+    <ClCompile Include="NanaZip.Codecs.Archive.Le.cpp" />
+    <ClCompile Include="NanaZip.Codecs.Archive.Pri.cpp" />
+    <ClCompile Include="NanaZip.Codecs.Archive.SafeTensors.cpp" />
+    <ClCompile Include="NanaZip.Codecs.Archive.Gguf.cpp" />
+    <ClCompile Include="NanaZip.Codecs.Archive.SxS.cpp" />
+    <ClCompile Include="NanaZip.Codecs.Archive.RegistryHive.cpp" />
   </ItemGroup>
   <ItemGroup>
     <None Include="NanaZip.Codecs.def" />
@@ -272,8 +278,8 @@
     <Filter Include="Mile.Portable.Helpers.Unstaged">
       <UniqueIdentifier>{2ede4493-6888-4402-aa9d-823628b6bd21}</UniqueIdentifier>
     </Filter>
-    <Filter Include="LittleFS">
-      <UniqueIdentifier>{f72fbfc5-1b3e-43d1-9a15-d52e8b570b3f}</UniqueIdentifier>
+    <Filter Include="SXSEXP">
+      <UniqueIdentifier>{66cd2491-4a8a-427e-b0e6-4163ce834b4e}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
   <ItemGroup>
@@ -492,16 +498,21 @@
     <ClInclude Include="Mile.Helpers.Portable.Base.Unstaged.h">
       <Filter>Mile.Portable.Helpers.Unstaged</Filter>
     </ClInclude>
-    <ClInclude Include="NanaZip.Codecs.Specification.Fat.h" />
-    <ClInclude Include="LittleFS\lfs.h">
-      <Filter>LittleFS</Filter>
-    </ClInclude>
-    <ClInclude Include="LittleFS\lfs_util.h">
-      <Filter>LittleFS</Filter>
-    </ClInclude>
     <ClInclude Include="NanaZip.Codecs.Specification.Zealfs.h" />
     <ClInclude Include="Zstandard\common\bmi2.h">
       <Filter>Zstandard\common</Filter>
+    </ClInclude>
+    <ClInclude Include="NanaZip.Codecs.Specification.ExFat.h" />
+    <ClInclude Include="NanaZip.Codecs.Specification.Littlefs.h" />
+    <ClInclude Include="NanaZip.Codecs.Specification.Zfs.h" />
+    <ClInclude Include="NanaZip.Codecs.Specification.StorageSpaces.h" />
+    <ClInclude Include="NanaZip.Codecs.Specification.Wof.h" />
+    <ClInclude Include="NanaZip.Codecs.Specification.Pri.h" />
+    <ClInclude Include="NanaZip.Codecs.Specification.Gguf.h" />
+    <ClInclude Include="NanaZip.Codecs.Specification.SxS.h" />
+    <ClInclude Include="NanaZip.Codecs.Specification.RegistryHive.h" />
+    <ClInclude Include="SXSEXP\wcp.h">
+      <Filter>SXSEXP</Filter>
     </ClInclude>
   </ItemGroup>
 </Project>
