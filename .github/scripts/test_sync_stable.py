@@ -34,8 +34,9 @@ class StableSyncTests(unittest.TestCase):
     def test_running_manual_build_skips_duplicate(self):
         runs = dict(workflow_runs=[dict(name='Build Binaries', status='in_progress')])
         with patch.dict(os.environ, GITHUB_REPOSITORY='test/fork'), patch.object(sync, 'git') as git:
-            with patch.object(sync, 'api', side_effect=[self.release(), None, runs]):
+            with patch.object(sync, 'api', side_effect=[self.release(), None, runs]) as api:
                 sync.main()
+                self.assertIn('branch=custom-stable&', api.call_args.args[0])
             git.assert_not_called()
 
     def test_real_merge_preserves_workflows_and_identity_and_can_retry(self):

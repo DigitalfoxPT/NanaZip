@@ -113,18 +113,15 @@ def main():
         print(f'{tag} is already published. No build needed.')
         return
     # Do not duplicate a manually launched version build already in progress.
-    runs = api(f'repos/{repo}/actions/runs?branch=custom-{version}&per_page=20')['workflow_runs']
+    runs = api(f'repos/{repo}/actions/runs?branch={BRANCH}&per_page=20')['workflow_runs']
     if any(r['name'] == 'Build Binaries' and r['status'] != 'completed' for r in runs):
         print('The version build is already running; the next scheduled check will verify it.')
         return
     os.chdir(sys.argv[1])
     git('config', 'user.name', 'github-actions[bot]')
     git('config', 'user.email', '41898282+github-actions[bot]@users.noreply.github.com')
-    if git('ls-remote', '--heads', 'origin', BRANCH):
-        git('fetch', 'origin', BRANCH)
-        git('checkout', '-B', BRANCH, 'FETCH_HEAD')
-    else:
-        git('checkout', '-B', BRANCH)
+    if git('branch', '--show-current') != BRANCH:
+        raise ValueError(f'Expected the source checkout to be on {BRANCH}.')
     sha = prepare(version)
     git('push', 'origin', f'HEAD:refs/heads/{BRANCH}')
     with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:

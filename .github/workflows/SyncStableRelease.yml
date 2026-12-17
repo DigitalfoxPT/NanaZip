@@ -56,7 +56,7 @@ jobs:
       run: python3 automation/.github/scripts/test_sync_stable.py
     - uses: actions/checkout@v6
       with:
-        ref: custom-7.0.1843.0
+        ref: custom-stable
         path: source
         fetch-depth: 0
     - name: Check official stable release and prepare custom source
