@@ -5,12 +5,16 @@ on:
     paths-ignore:
       - '.github/scripts/**'
       - '.github/workflows/SyncStableRelease.yml'
+      - '.github/workflows/CleanupWorkflowRuns.yml'
+      - 'Updater/**'
       - 'Documents/**'
       - '**/*.md'
   pull_request:
     paths-ignore:
       - '.github/scripts/**'
       - '.github/workflows/SyncStableRelease.yml'
+      - '.github/workflows/CleanupWorkflowRuns.yml'
+      - 'Updater/**'
       - 'Documents/**'
       - '**/*.md'
 
@@ -67,6 +71,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           repository: M2Team/K7Tests
+          ref: 8fca66578db371c56cbc488fe20f340cb04dfbc5
       - uses: actions/download-artifact@v8.0.1
         with:
           name: NanaZip_Mainline_PortableBinaries
@@ -85,6 +90,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           repository: M2Team/K7Tests
+          ref: 8fca66578db371c56cbc488fe20f340cb04dfbc5
       - uses: actions/download-artifact@v8.0.1
         with:
           name: NanaZip_Mainline_PortableBinaries
