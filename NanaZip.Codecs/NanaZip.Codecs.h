@@ -17,6 +17,10 @@
 
 #include <Mile.Helpers.CppBase.h>
 
+#include <cstdint>
+#include <string>
+#include <vector>
+
 /**
  * Definition of NanaZip interface constants
  *
@@ -108,6 +112,23 @@ namespace NanaZip::Codecs::Archive
     IInArchive* CreateZealfs();
     IInArchive* CreateWebAssembly();
     IInArchive* CreateLittlefs();
+    IInArchive* CreateExFat();
+    IInArchive* CreateZfs();
+    IInArchive* CreateStorageSpaces();
+    IInArchive* CreateWof();
+    IInArchive* CreateNe();
+    IInArchive* CreateLe();
+    IInArchive* CreatePri();
+    IInArchive* CreateSafeTensors();
+    IInArchive* CreateGguf();
+    IInArchive* CreateSxS();
+    IInArchive* CreateRegistryHive();
+}
+
+namespace NanaZip::Codecs::Utilities
+{
+    std::wstring FormatWin16Version(
+        std::vector<std::uint8_t> const& Resource);
 }
 
 #endif // !NANAZIP_CODECS

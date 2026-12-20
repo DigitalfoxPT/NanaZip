@@ -28,8 +28,6 @@
 
 #include "../Compress/CopyCoder.h"
 
-#include "Common/DummyOutStream.h"
-
 #ifdef SHOW_DEBUG_INFO
 #define PRF(x) x
 #else
@@ -190,7 +188,10 @@ bool CHeader::Parse(const Byte * const p)
     else
       MftRecordSizeLog = 0x100 - numClusters_per_MftRecord;
 #define k_MftRecordSizeLog_MAX  12
-    if (MftRecordSizeLog < SectorSizeLog || MftRecordSizeLog > k_MftRecordSizeLog_MAX)
+    // **************** NanaZip Modification Start ****************
+    // if (MftRecordSizeLog < SectorSizeLog || MftRecordSizeLog > k_MftRecordSizeLog_MAX)
+    if (MftRecordSizeLog < 9 || MftRecordSizeLog > k_MftRecordSizeLog_MAX)
+    // **************** NanaZip Modification End ****************
       return false;
   }
   {
@@ -1902,10 +1903,22 @@ HRESULT CDatabase::Open()
   {
   CMyComPtr<IInStream> mftStream;
   CMftRec mftRec;
+  // **************** NanaZip Modification Start ****************
+#if 0 // ******** Annotated 7-Zip Mainline Source Code snippet Start ********
   // MftRecordSizeLog >= SectorSizeLog
   const unsigned numSectorsInRec = 1u << (Header.MftRecordSizeLog - Header.SectorSizeLog);
+#endif // ******** Annotated 7-Zip Mainline Source Code snippet End ********
+  // Use a 512-byte fixup stride for records smaller than a logical sector.
+  const unsigned FixupStrideLog = Header.MftRecordSizeLog < Header.SectorSizeLog
+      ? 9 : Header.SectorSizeLog;
+  const unsigned NumFixups = static_cast<unsigned>(recSize >> FixupStrideLog);
+  // **************** NanaZip Modification End ****************
   {
-    if (!mftRec.ParseRec(ByteBuf, Header.SectorSizeLog, numSectorsInRec, 0, ReparseDataVector, NULL))
+    // **************** NanaZip Modification Start ****************
+    // if (!mftRec.ParseRec(ByteBuf, Header.SectorSizeLog, numSectorsInRec, 0, ReparseDataVector, NULL))
+    if (!mftRec.ParseRec(ByteBuf, FixupStrideLog, NumFixups, 0,
+        ReparseDataVector, NULL))
+    // **************** NanaZip Modification End ****************
       return S_FALSE;
     if (!mftRec.Is_Magic_FILE())
       return S_FALSE;
@@ -1963,8 +1976,12 @@ HRESULT CDatabase::Open()
         case kRecIndex_Volume: volInfo = &VolumeInfo; break;
         // case kRecIndex_Security: attrs = &SecurityAttrs; break;
       }
-      if (!rec.ParseRec(p, Header.SectorSizeLog, numSectorsInRec,
+      // **************** NanaZip Modification Start ****************
+      // if (!rec.ParseRec(p, Header.SectorSizeLog, numSectorsInRec,
+      //     recIndex, ReparseDataVector, volInfo))
+      if (!rec.ParseRec(p, FixupStrideLog, NumFixups,
           recIndex, ReparseDataVector, volInfo))
+      // **************** NanaZip Modification End ****************
         return S_FALSE;
       Recs.Add(rec);
     }
@@ -2821,22 +2838,23 @@ Z7_COM7F_IMF(CHandler::Extract(const UInt32 *indices, UInt32 numItems,
   }
   RINOK(extractCallback->SetTotal(totalSize))
 
+  NCompress::CCopyCoderBase copyCoder;
   CMyComPtr2_Create<ICompressProgressInfo, CLocalProgress> lps;
   lps->Init(extractCallback, false);
-  CMyComPtr2_Create<ICompressCoder, NCompress::CCopyCoder> copyCoder;
-  CMyComPtr2_Create<ISequentialOutStream, CDummyOutStream> outStream;
   CMyComPtr2<IInStream, CInStream> inStream_Object;
   UInt64 totalPackSize;
   totalSize = totalPackSize = 0;
 
   for (i = 0;; i++)
   {
-    lps->InSize = totalPackSize;
-    lps->OutSize = totalSize;
-    RINOK(lps->SetCur())
+    CLocalProgress *lps2 = lps.ClsPtr();
+    lps2->InSize = totalPackSize;
+    lps2->OutSize = totalSize;
+    RINOK(lps2->SetCur())
     if (i >= numItems)
       break;
-
+    int res;
+    {
     CMyComPtr<ISequentialOutStream> realOutStream;
     const Int32 askMode = testMode ?
         NExtract::NAskMode::kTest :
@@ -2855,10 +2873,6 @@ Z7_COM7F_IMF(CHandler::Extract(const UInt32 *indices, UInt32 numItems,
       continue;
     RINOK(extractCallback->PrepareOperation(askMode))
 
-    outStream->SetStream(realOutStream);
-    realOutStream.Release();
-    outStream->Init();
-
     const CItem &item = Items[index];
     const CMftRec &rec = Recs[item.RecIndex];
     UInt64 unpackSize = 0;
@@ -2869,7 +2883,7 @@ Z7_COM7F_IMF(CHandler::Extract(const UInt32 *indices, UInt32 numItems,
       unpackSize = data.GetSize();
       totalSize += unpackSize;
     }
-    int res = NExtract::NOperationResult::kDataError;
+    res = NExtract::NOperationResult::kDataError;
     {
       CMyComPtr<IInStream> inStream;
       HRESULT hres = rec.GetStream(InStream, item.DataIndex,
@@ -2881,18 +2895,18 @@ Z7_COM7F_IMF(CHandler::Extract(const UInt32 *indices, UInt32 numItems,
         RINOK(hres)
         if (inStream)
         {
-          hres = copyCoder.Interface()->Code(inStream, outStream, NULL, NULL, lps);
+          hres = copyCoder.Code(inStream, realOutStream, NULL, lps);
           if (hres == S_OK)
           {
-            // if (copyCoder->TotalSize == unpackSize)
-            res = NExtract::NOperationResult::kOK;
+            if (copyCoder.TotalSize == unpackSize)
+              res = NExtract::NOperationResult::kOK;
           }
           else if (hres != S_FALSE)
             return hres;
         }
       }
     }
-    outStream->ReleaseStream();
+    }
     RINOK(extractCallback->SetOperationResult(res))
   }
   return S_OK;

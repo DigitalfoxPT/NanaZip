@@ -2,7 +2,7 @@
 
 ## 7-Zip Mainline
 
-- NanaZip.Core: 26.05
+- NanaZip.Core: 26.06
 - NanaZip.UI.Classic: 22.01
   - Fix for CVE-2025-0411 backported from 7-Zip 24.09.
   - Fix for CVE-2025-11001 and CVE-2025-11002 backported from 7-Zip 25.00.
@@ -17,13 +17,29 @@
     25.01.
   - Extract callback fix backported from 7-Zip 26.02, including the our simple
     fix for CVE-2026-58052.
-- NanaZip.Universal: 26.05
+- NanaZip.Universal: 26.06
 
 ## 7-Zip ZS
 
-- NanaZip.Core: Commit f7331b3fa14455d78a6e6a91bdd9571c999bb081 after
-  v26.02-v1.5.7-R2.
-- NanaZip.ZS.Codecs: Commit f7331b3fa14455d78a6e6a91bdd9571c999bb081 after
+- NanaZip.Core: Commit cc4b88d261a4ad6f29d12f78afccf4227afade57 after
+  v26.02-v1.5.7-R2. The following files incorporate changes from 7-Zip ZS:
+  - `Extensions\ZSCodecs\LzHandler.cpp`
+  - `Extensions\ZSCodecs\ZstdDecoder.cpp`
+  - `Extensions\ZSCodecs\ZstdDecoder.h`
+  - `Extensions\ZSCodecs\ZstdEncoder.cpp`
+  - `Extensions\ZSCodecs\ZstdEncoder.hpp`
+  - `Extensions\ZSCodecs\ZstdHandler.cpp`
+  - `Extensions\ZSCodecs\ZstdRegister.cpp`
+  - `SevenZip\CPP\7zip\Archive\Nsis\NsisDecode.cpp`
+  - `SevenZip\CPP\7zip\Archive\Nsis\NsisDecode.h`
+  - `SevenZip\CPP\7zip\Archive\Nsis\NsisHandler.cpp`
+  - `SevenZip\CPP\7zip\Archive\Nsis\NsisIn.cpp`
+  - `SevenZip\CPP\7zip\Archive\Zip\ZipHandler.cpp`
+  - `SevenZip\CPP\7zip\Archive\Zip\ZipHandler.h`
+  - `SevenZip\CPP\7zip\Archive\Zip\ZipHeader.h`
+  - `SevenZip\CPP\7zip\Archive\Zip\ZipUpdate.cpp`
+  - `SevenZip\CPP\7zip\Archive\SquashfsHandler.cpp`
+- NanaZip.ZS.Codecs: Commit cc4b88d261a4ad6f29d12f78afccf4227afade57 after
   v26.02-v1.5.7-R2.
 
 ## BLAKE3
@@ -56,12 +72,11 @@
 
 ## Lizard
 
-- NanaZip.ZS.Codecs: Commit d3becc7e80d3eb01147c2f63bed2e23fac533f19 after v2.1
-  with current used 7-Zip ZS modifications.
+- NanaZip.ZS.Codecs: v2.2 with current used 7-Zip ZS modifications.
 
 ## LZ4
 
-- NanaZip.Codecs: 1.10.0
+- NanaZip.Codecs: v1.11.1
 
 ## LZ5
 

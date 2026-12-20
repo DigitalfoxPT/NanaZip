@@ -1,7 +1,7 @@
 NanaZip
 =======
 
-Base: NanaZip 7.0.1882.0 estável
+Base: NanaZip 7.0.1935.0 estável
 Origem: https://github.com/M2Team/NanaZip
 Publicador: Bruno Faria
 Código: https://github.com/DigitalfoxPT/NanaZip
