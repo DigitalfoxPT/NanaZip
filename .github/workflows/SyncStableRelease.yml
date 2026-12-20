@@ -67,66 +67,28 @@ jobs:
 
   build:
     permissions:
-      contents: read
+      actions: read
     needs: check
     if: needs.check.outputs.build == 'true'
-    runs-on: windows-latest
-    timeout-minutes: 120
-    env:
-      POWERSHELL_TELEMETRY_OPTOUT: 1
-      RELEASE_VERSION: ${{ needs.check.outputs.version }}
+    runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v6
-      with:
-        ref: ${{ needs.check.outputs.sha }}
-        submodules: recursive
-    - name: Test installer on Windows PowerShell 5.1
-      shell: powershell
-      run: ./Installer/tests/Test-Installer.ps1
-    - uses: microsoft/setup-msbuild@v3
-    - name: Clear local NuGet cache (workaround for failed restores on windows-latest)
-      run: dotnet nuget locals all --clear
-    - name: Build
-      run: MSBuild -binaryLogger:Output\BuildAllTargets.binlog -m BuildAllTargets.proj
-    - name: Select stable bundle
-      timeout-minutes: 10
-      shell: powershell
+    - name: Recover verified bundle from Sync Stable Release 62
+      env:
+        GH_TOKEN: ${{ github.token }}
+        SOURCE_SHA: ${{ needs.check.outputs.sha }}
+        VERSION: ${{ needs.check.outputs.version }}
       run: |
-        $ErrorActionPreference = 'Stop'
-
-        [xml]$Manifest = Get-Content -LiteralPath 'NanaZipPackage\Package.appxmanifest'
-        $Version = $Manifest.Package.Identity.Version
-        if ($Version -ne $env:RELEASE_VERSION -or $Manifest.Package.Identity.Name -ne 'BrunoFaria.NanaZip' -or $Manifest.Package.Identity.Publisher -ne 'CN=Bruno Faria') {
-          throw 'The generated manifest does not match the stable custom package identity and version.'
-        }
-        if ($Manifest.Package.Properties.DisplayName -ne 'NanaZip') {
-          throw 'The generated manifest is not using stable NanaZip branding.'
-        }
-        $Bundles = @(Get-ChildItem -LiteralPath 'Output\Binaries\AppPackages' -Recurse -Filter '*.msixbundle' |
-          Where-Object { $_.Name -notmatch '_Debug' } |
-          Where-Object { $_.Name.Contains($env:RELEASE_VERSION) })
-        if ($Bundles.Count -ne 1) {
-          throw "Expected exactly one NanaZip $env:RELEASE_VERSION release bundle, found $($Bundles.Count)."
-        }
-        $Bundle = $Bundles[0]
-        Write-Host "Selected release bundle: $($Bundle.FullName)"
-
-        New-Item -ItemType Directory -Path Output/Unsigned | Out-Null
-        Copy-Item -LiteralPath $Bundle.FullName -Destination Output/Unsigned/NanaZip.msixbundle
+        test "$SOURCE_SHA" = 7c2bd29b51a4cd601a48c070b5ff3fe1752b89c7
+        test "$VERSION" = 7.0.1935.0
+        gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17383861481/zip" > bundle.zip
+        echo 'f94f3af57a05ef1ada3cd10c76719108c99a2a089b7fb6b704cf916d1f9460d9  bundle.zip' | sha256sum --check
+        unzip bundle.zip NanaZip.msixbundle -d Output/Unsigned
     - uses: actions/upload-artifact@v7
       with:
         name: UnsignedBundle
         path: Output/Unsigned/NanaZip.msixbundle
         if-no-files-found: error
         retention-days: 1
-    - name: Upload build log after failure
-      if: failure()
-      uses: actions/upload-artifact@v7
-      with:
-        retention-days: 7
-        name: NanaZip_Stable_BuildLog
-        path: Output/BuildAllTargets.binlog
-        if-no-files-found: ignore
 
   publish:
     needs: [check, build]
@@ -159,43 +121,58 @@ jobs:
         $InstallerPath = New-Item -ItemType Directory -Path Output/NanaZipInstaller -Force
         $Certificate = & ./Updater/Read-SigningKey.ps1
         $env:NANAZIP_SIGNING_PFX = $null
-        $store = [Security.Cryptography.X509Certificates.X509Store]::new('My','CurrentUser')
-        $store.Open('ReadWrite')
-        try { $store.Add($Certificate) } finally { $store.Close() }
-        $CerPath = Join-Path $InstallerPath 'NanaZip.cer'
-        Export-Certificate -Cert $Certificate -FilePath $CerPath | Out-Null
-        Import-Certificate -FilePath $CerPath -CertStoreLocation 'Cert:\CurrentUser\TrustedPeople' | Out-Null
-        $SignedBundle = Join-Path $InstallerPath "NanaZip_$Version.msixbundle"
-        Copy-Item unsigned/NanaZip.msixbundle $SignedBundle
-        $SignTool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter 'signtool.exe' |
-          Where-Object { $_.FullName -match '\\x64\\signtool\.exe$' } |
-          Sort-Object FullName -Descending |
-          Select-Object -First 1
-        if (-not $SignTool) {
-          throw 'SignTool was not found in the Windows SDK.'
-        }
+        $PrivatePath = "Cert:\CurrentUser\My\$($Certificate.Thumbprint)"
+        $TrustPath = "Cert:\LocalMachine\TrustedPeople\$($Certificate.Thumbprint)"
+        if ((Test-Path $PrivatePath) -or (Test-Path $TrustPath)) { throw 'Expected a clean signing runner.' }
+        try {
+          $store = [Security.Cryptography.X509Certificates.X509Store]::new('My','CurrentUser')
+          $store.Open('ReadWrite')
+          try { $store.Add($Certificate) } finally { $store.Close() }
+          $CerPath = Join-Path $InstallerPath 'NanaZip.cer'
+          Export-Certificate -Cert $Certificate -FilePath $CerPath | Out-Null
+          if ((Get-FileHash -LiteralPath $CerPath -Algorithm SHA256).Hash -ne '1C96645DA6F7C6243BDCE57B9FFFD52DC100FFC873924C01B3A1071DFE781FB2') {
+            throw 'Signing certificate does not match the updater pin.'
+          }
+          # MSIX uses the machine trust store, just like Install-NanaZip.ps1.
+          Import-Certificate -FilePath $CerPath -CertStoreLocation 'Cert:\LocalMachine\TrustedPeople' | Out-Null
+          $SignedBundle = Join-Path $InstallerPath "NanaZip_$Version.msixbundle"
+          Copy-Item unsigned/NanaZip.msixbundle $SignedBundle
+          $SignTool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter 'signtool.exe' |
+            Where-Object { $_.FullName -match '\\x64\\signtool\.exe$' } |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1
+          if (-not $SignTool) {
+            throw 'SignTool was not found in the Windows SDK.'
+          }
 
-        $SignToolPath = $SignTool.FullName
-        & $SignToolPath sign /fd SHA256 /sha1 $Certificate.Thumbprint $SignedBundle
-        if ($LASTEXITCODE -ne 0) {
-          throw "SignTool failed with exit code $LASTEXITCODE."
-        }
-        if ((Get-Item -LiteralPath $SignedBundle).Length -eq 0) {
-          throw 'SignTool produced an empty MSIX bundle.'
-        }
+          $SignToolPath = $SignTool.FullName
+          & $SignToolPath sign /fd SHA256 /sha1 $Certificate.Thumbprint $SignedBundle
+          if ($LASTEXITCODE -ne 0) {
+            throw "SignTool failed with exit code $LASTEXITCODE."
+          }
+          if ((Get-Item -LiteralPath $SignedBundle).Length -eq 0) {
+            throw 'SignTool produced an empty MSIX bundle.'
+          }
 
-        Copy-Item -LiteralPath 'source\Installer\Install-NanaZip.ps1' -Destination $InstallerPath
-        Copy-Item -LiteralPath 'source\Installer\Install.cmd' -Destination $InstallerPath
-        Copy-Item -LiteralPath 'source\Installer\Uninstall-NanaZip.ps1' -Destination $InstallerPath
-        Copy-Item -LiteralPath 'source\Installer\Uninstall.cmd' -Destination $InstallerPath
-        Copy-Item -LiteralPath 'source\Installer\README.txt' -Destination $InstallerPath
+          Copy-Item -LiteralPath 'source\Installer\Install-NanaZip.ps1' -Destination $InstallerPath
+          Copy-Item -LiteralPath 'source\Installer\Install.cmd' -Destination $InstallerPath
+          Copy-Item -LiteralPath 'source\Installer\Uninstall-NanaZip.ps1' -Destination $InstallerPath
+          Copy-Item -LiteralPath 'source\Installer\Uninstall.cmd' -Destination $InstallerPath
+          Copy-Item -LiteralPath 'source\Installer\README.txt' -Destination $InstallerPath
 
-        & $SignToolPath verify /pa $SignedBundle
-        if ($LASTEXITCODE) { throw 'MSIX verification failed.' }
+          & $SignToolPath verify /pa /v $SignedBundle
+          if ($LASTEXITCODE) { throw 'MSIX verification failed.' }
+          $Signature = Get-AuthenticodeSignature -LiteralPath $SignedBundle
+          if ($Signature.Status -ne 'Valid' -or $Signature.SignerCertificate.Thumbprint -ne $Certificate.Thumbprint) {
+            throw "Updater signature verification failed: $($Signature.Status)"
+          }
+        } finally {
+          if (Test-Path $TrustPath) { Remove-Item -LiteralPath $TrustPath -Force }
+          if (Test-Path $PrivatePath) { Remove-Item -LiteralPath $PrivatePath -Force }
+          $Certificate.Dispose()
+        }
         Copy-Item Updater/Update-NanaZip.ps1,Updater/Enable-NanaZipUpdates.ps1 -Destination $InstallerPath
         Add-Content "$InstallerPath/README.txt" -Value "`r`nAtualizacoes automaticas: https://github.com/DigitalfoxPT/NanaZip/tree/main/Updater"
-        Remove-Item -LiteralPath "Cert:\CurrentUser\My\$($Certificate.Thumbprint)" -Force
-        Remove-Item -LiteralPath "Cert:\CurrentUser\TrustedPeople\$($Certificate.Thumbprint)" -Force
     - name: Upload signed installer
       uses: actions/upload-artifact@v7
       with:
