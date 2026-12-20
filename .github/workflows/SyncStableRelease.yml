@@ -82,6 +82,7 @@ jobs:
         test "$VERSION" = 7.0.1935.0
         gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17383861481/zip" > bundle.zip
         echo 'f94f3af57a05ef1ada3cd10c76719108c99a2a089b7fb6b704cf916d1f9460d9  bundle.zip' | sha256sum --check
+        mkdir -p Output/Unsigned
         unzip bundle.zip NanaZip.msixbundle -d Output/Unsigned
     - uses: actions/upload-artifact@v7
       with:
